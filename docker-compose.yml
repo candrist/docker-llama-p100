@@ -1,0 +1,39 @@
+services:
+  llama:
+    image: ${IMAGE:-ghcr.io/candrist/docker-llama-p100:latest}
+    platform: linux/amd64
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8080}:8080"
+    volumes:
+      - type: bind
+        source: ${MODEL_DIR:-./models}
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      MODEL_PATH: ${MODEL_PATH:-/models/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf}
+      PARALLEL: ${PARALLEL:-4}
+      CTX_SIZE: ${CTX_SIZE:-32768}
+      BATCH_SIZE: ${BATCH_SIZE:-1024}
+      UBATCH_SIZE: ${UBATCH_SIZE:-256}
+      GPU_LAYERS: ${GPU_LAYERS:-99}
+      SPLIT_MODE: ${SPLIT_MODE:-layer}
+      TENSOR_SPLIT: ${TENSOR_SPLIT:-1,1}
+      THREADS: ${THREADS:-16}
+      FLASH_ATTN: ${FLASH_ATTN:-auto}
+      CACHE_TYPE_K: ${CACHE_TYPE_K:-f16}
+      CACHE_TYPE_V: ${CACHE_TYPE_V:-f16}
+      LAZY_MODE: ${LAZY_MODE:-on}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["0", "1"]
+              capabilities: [gpu]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    init: true
+    stop_grace_period: 30s

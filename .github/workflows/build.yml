@@ -1,0 +1,138 @@
+name: build-llama-p100
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Optional full llama.cpp commit SHA (blank uses Dockerfile pin)
+        type: string
+        required: false
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - Dockerfile
+      - entrypoint.sh
+      - .dockerignore
+      - docker-compose.yml
+      - scripts/**
+      - tests/**
+      - .github/workflows/build.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghcr-publication
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Validate configuration and helpers
+        run: |
+          sh -n entrypoint.sh
+          docker compose config --quiet
+          python3 -m unittest discover -s tests -v
+
+      - name: Resolve source pin
+        env:
+          REQUESTED_REF: ${{ inputs.source_ref }}
+        run: |
+          SOURCE_REF="${REQUESTED_REF:-$(sed -n 's/^ARG SOURCE_REF=//p' Dockerfile | head -n 1)}"
+          [[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]] || { echo "source_ref must be a full lowercase commit SHA" >&2; exit 1; }
+          echo "SOURCE_REF=$SOURCE_REF" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Build and load amd64 image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          build-args: SOURCE_REF=${{ env.SOURCE_REF }}
+          tags: llama-p100:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test before publication
+        run: |
+          test "$(docker image inspect llama-p100:smoke --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          docker run --rm llama-p100:smoke --version
+          docker run --rm llama-p100:smoke --help > /tmp/llama-help.txt
+          for flag in --load-mode --lazy-mode --override-tensor --parallel --cont-batching --no-context-shift; do
+            grep -F -- "$flag" /tmp/llama-help.txt
+          done
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Choose image tags
+        id: tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DAY=$(date -u +%Y%m%d)
+          N=1
+          ERROR=$(mktemp)
+          trap 'rm -f "$ERROR"' EXIT
+          OWNER="${GITHUB_REPOSITORY%/*}"
+          NAME="${GITHUB_REPOSITORY#*/}"
+          TYPE=$(gh api "users/$OWNER" --jq .type)
+          if [[ "$TYPE" == Organization ]]; then API_OWNER=orgs; else API_OWNER=users; fi
+          if gh api "$API_OWNER/$OWNER/packages/container/$NAME" > /dev/null 2>"$ERROR"; then
+            while true; do
+              if docker manifest inspect "${IMAGE}:${DAY}.${N}" > /dev/null 2>"$ERROR"; then
+                N=$((N+1))
+              elif grep -Eqi 'manifest unknown|no such manifest' "$ERROR"; then
+                break
+              else
+                cat "$ERROR" >&2
+                exit 1
+              fi
+            done
+          elif grep -q 'HTTP 404' "$ERROR"; then
+            echo 'No existing GHCR package; starting at counter 1.'
+          else
+            cat "$ERROR" >&2
+            exit 1
+          fi
+          {
+            echo 'list<<EOF'
+            echo "${IMAGE}:latest"
+            echo "${IMAGE}:${DAY}.${N}"
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then echo "${IMAGE}:${GITHUB_REF_NAME}"; fi
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish tested image
+        id: publish
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          provenance: mode=max
+          sbom: true
+          build-args: SOURCE_REF=${{ env.SOURCE_REF }}
+          tags: ${{ steps.tags.outputs.list }}
+          cache-from: type=gha
+
+      - name: Verify published image matches smoke test
+        env:
+          DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          docker pull "${IMAGE}@${DIGEST}"
+          EXPECTED=$(docker image inspect llama-p100:smoke --format '{{.Id}}')
+          ACTUAL=$(docker image inspect "${IMAGE}@${DIGEST}" --format '{{.Id}}')
+          test "$ACTUAL" = "$EXPECTED"
