@@ -207,7 +207,8 @@ IMAGE=docker-llama-p100:local docker compose up -d
 The workflow is **`.github/workflows/build.yml`**, not `.github/actions/build`.
 It builds on relevant main pushes, `v*` tags and manual dispatch, with no PR or
 scheduled trigger. It validates helpers/Compose, builds and smoke-tests without
-a GPU, then publishes the same source/settings through Buildx cache to
+a GPU (binary/layout checks plus entrypoint flag checks without launching
+`llama-server`), then publishes the same source/settings through Buildx cache to
 `ghcr.io/candrist/docker-llama-p100` with `latest`, UTC `YYYYMMDD.N`, and release
 tags. Only `linux/amd64` is built; provenance and SBOM entries are metadata,
 not other runnable architectures. After publishing, CI verifies the image
@@ -232,6 +233,14 @@ sh -n entrypoint.sh
 python3 -m unittest discover -s tests -v
 docker compose config --quiet
 ```
+
+## Persistent cross-assistant context
+
+For long-term project memory across Copilot, Claude and ChatGPT, see
+`project-session-data/`:
+
+- `project-session-data/universal-context/` for curated handoff context
+- `project-session-data/imported-session-1ac623a1/` for raw historical session data
 
 If startup fails, check shard readability, both GPU devices, host driver support,
 per-card allocation/OOM, CPU illegal-instruction errors and exact server flags.

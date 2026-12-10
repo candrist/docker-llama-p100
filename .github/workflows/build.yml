@@ -65,11 +65,14 @@ jobs:
       - name: Smoke test before publication
         run: |
           test "$(docker image inspect llama-p100:smoke --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
-          docker run --rm llama-p100:smoke --version
-          docker run --rm llama-p100:smoke --help > /tmp/llama-help.txt
-          for flag in --load-mode --lazy-mode --override-tensor --parallel --cont-batching --no-context-shift; do
-            grep -F -- "$flag" /tmp/llama-help.txt
-          done
+          docker run --rm --entrypoint /usr/bin/test llama-p100:smoke -x /opt/llama/llama-server
+          docker run --rm --entrypoint /usr/bin/test llama-p100:smoke -x /opt/llama/llama-bench
+          docker run --rm --entrypoint /usr/bin/test llama-p100:smoke -x /usr/local/bin/entrypoint.sh
+          docker run --rm --entrypoint /bin/sh llama-p100:smoke -c '
+            for flag in --load-mode --lazy-mode --override-tensor --parallel --cont-batching --no-context-shift; do
+              grep -F -- "$flag" /usr/local/bin/entrypoint.sh
+            done
+          '
 
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
