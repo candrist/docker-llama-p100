@@ -211,8 +211,7 @@ a GPU (binary/layout checks plus entrypoint flag checks without launching
 `llama-server`), then publishes the same source/settings through Buildx cache to
 `ghcr.io/candrist/docker-llama-p100` with `latest`, UTC `YYYYMMDD.N`, and release
 tags. Only `linux/amd64` is built; provenance and SBOM entries are metadata,
-not other runnable architectures. After publishing, CI verifies the image
-matches the smoke-tested image. Third-party actions are pinned. Publication is
+not other runnable architectures. Third-party actions are pinned. Publication is
 serialized; registry errors other than a missing manifest stop the job.
 GitHub concurrency can replace an older pending run; use manual dispatch to
 re-run a skipped publication.

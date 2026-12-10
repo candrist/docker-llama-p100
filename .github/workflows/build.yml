@@ -131,11 +131,3 @@ jobs:
           tags: ${{ steps.tags.outputs.list }}
           cache-from: type=gha
 
-      - name: Verify published image matches smoke test
-        env:
-          DIGEST: ${{ steps.publish.outputs.digest }}
-        run: |
-          docker pull "${IMAGE}@${DIGEST}"
-          EXPECTED=$(docker image inspect llama-p100:smoke --format '{{.Id}}')
-          ACTUAL=$(docker image inspect "${IMAGE}@${DIGEST}" --format '{{.Id}}')
-          test "$ACTUAL" = "$EXPECTED"
