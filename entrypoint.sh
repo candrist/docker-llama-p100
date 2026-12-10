@@ -30,6 +30,13 @@ for value in "${PARALLEL:-4}" "${CTX_SIZE:-32768}" "${BATCH_SIZE:-1024}" \
     esac
 done
 
+if [ -n "${SPEC_DRAFT_N_MAX:-}" ]; then
+    case "$SPEC_DRAFT_N_MAX" in
+        *[!0-9]*|0) printf 'SPEC_DRAFT_N_MAX must be a positive integer: %s\n' "$SPEC_DRAFT_N_MAX" >&2; exit 1 ;;
+    esac
+    set -- --spec-type draft-mtp --spec-draft-n-max "$SPEC_DRAFT_N_MAX" "$@"
+fi
+
 exec /opt/llama/llama-server \
     --model "$MODEL_PATH" --alias qwen4 \
     --host 0.0.0.0 --port 8080 \

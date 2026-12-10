@@ -25,6 +25,7 @@ services:
       CACHE_TYPE_K: ${CACHE_TYPE_K:-f16}
       CACHE_TYPE_V: ${CACHE_TYPE_V:-f16}
       LAZY_MODE: ${LAZY_MODE:-on}
+      SPEC_DRAFT_N_MAX: ${SPEC_DRAFT_N_MAX:-}
     deploy:
       resources:
         reservations:

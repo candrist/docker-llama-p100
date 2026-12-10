@@ -95,8 +95,11 @@ MODEL_PATH=/models/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
 
 Configuration knobs: `PARALLEL`, `CTX_SIZE`, `BATCH_SIZE` (default 1024),
 `UBATCH_SIZE` (256), `THREADS` (16), `GPU_LAYERS` (99), `SPLIT_MODE` (layer),
-`TENSOR_SPLIT` (1,1), `FLASH_ATTN` (auto), `CACHE_TYPE_K/V` (f16), and
-`LAZY_MODE` (on). Unsupported values fail through the server; check its logs.
+`TENSOR_SPLIT` (1,1), `FLASH_ATTN` (auto), `CACHE_TYPE_K/V` (f16),
+`LAZY_MODE` (on), and `SPEC_DRAFT_N_MAX` (unset = MTP off; a positive integer
+adds `--spec-type draft-mtp --spec-draft-n-max N`, using the MTP head embedded
+in the first GGUF shard, about 2 GB extra VRAM). Unsupported values fail
+through the server; check its logs.
 Set environment values in `.env`, then recreate the service.
 
 Additional flags can be supplied using a Compose override `command`, e.g.

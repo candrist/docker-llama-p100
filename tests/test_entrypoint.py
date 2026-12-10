@@ -51,6 +51,25 @@ class EntrypointTests(unittest.TestCase):
         self.assertIn("per_layer_token_embd=CPU", args)
         self.assertEqual(args[-2:], ["--reasoning", "off"])
 
+    def test_mtp_is_opt_in(self):
+        self.model.touch()
+        self.shard.touch()
+        default = self.run_entrypoint().stdout.splitlines()
+        self.assertNotIn("--spec-type", default)
+        result = self.run_entrypoint({"SPEC_DRAFT_N_MAX": "2"}, ("--reasoning", "off"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = result.stdout.splitlines()
+        self.assertEqual(args[args.index("--spec-type") + 1], "draft-mtp")
+        self.assertEqual(args[args.index("--spec-draft-n-max") + 1], "2")
+        self.assertEqual(args[-2:], ["--reasoning", "off"])
+
+    def test_invalid_mtp_depth_fails(self):
+        self.model.touch()
+        self.shard.touch()
+        result = self.run_entrypoint({"SPEC_DRAFT_N_MAX": "0"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SPEC_DRAFT_N_MAX", result.stderr)
+
     def test_invalid_slot_count_fails(self):
         self.model.touch()
         self.shard.touch()
